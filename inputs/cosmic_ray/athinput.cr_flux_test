@@ -28,6 +28,11 @@ active = true
 
 <cr>
 streaming_closure = flux_threshold
+threshold_law = linear
+nlld_prefactor = 0
+characteristic_plm = false
+wave_limiter = false
+rk2_impulse_work = false
 full_signal_speed = true
 vmax = 100
 max_opacity = 1.e10
@@ -47,4 +52,9 @@ fy = 0.0
 fz = 0.0
 peak = 0.6
 quad = 0.0
+e_cos = 0.0
+fx_cos = 0.0
+fx_sin = 0.0
+crossing_beams = false
+cone_test = false
 <par_end>

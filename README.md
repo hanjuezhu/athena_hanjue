@@ -18,7 +18,8 @@ athena
 
 Athena++ radiation GRMHD code and adaptive mesh refinement (AMR) framework
 
-This branch adds an experimental [CR flux-threshold closure and regression test](doc/cr_flux_threshold.md).
+This branch adds [CR solver experiments](doc/cr_solver_test.md) to the
+[linear flux-threshold closure](doc/cr_flux_threshold.md).
 The default streaming closure remains Jiang & Oh.
 
 Please read [our contributing guidelines](./CONTRIBUTING.md) for details on how to participate.

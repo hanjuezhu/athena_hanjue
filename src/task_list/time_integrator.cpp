@@ -3073,7 +3073,8 @@ TaskStatus TimeIntegratorTaskList::AddSourceTermsCRTC(MeshBlock *pmb, int stage)
       // Evaluate the time-dependent source terms
       // Both u and ir are partially updated, only w is from the beginning of the step
       if (CR_ENABLED)
-        pcr->pcrintegrator->AddSourceTerms(pmb, dt, ph->u, ph->w, pf->bcc, pcr->u_cr);
+        pcr->pcrintegrator->AddSourceTerms(pmb, dt, ph->u, ph->w, pf->bcc,
+                                           pcr->u_cr, stage);
     }
     return TaskStatus::next;
   }

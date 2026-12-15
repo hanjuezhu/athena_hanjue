@@ -259,6 +259,41 @@ CosmicRay::CosmicRay(MeshBlock *pmb, ParameterInput *pin):
   const std::string closure = pin->GetOrAddString("cr", "streaming_closure", "jiang_oh");
   flux_threshold = (closure == "flux_threshold");
   full_signal_speed = pin->GetOrAddBoolean("cr", "full_signal_speed", flux_threshold);
+  characteristic_plm = pin->GetOrAddBoolean("cr", "characteristic_plm", false);
+  wave_limiter = pin->GetOrAddBoolean("cr", "wave_limiter", false);
+  rk2_impulse_work = pin->GetOrAddBoolean("cr", "rk2_impulse_work", false);
+  if (rk2_impulse_work && (!flux_threshold || !NON_BAROTROPIC_EOS || src_flag <= 0 ||
+      pm->orbital_advection != 0 || pin->GetOrAddString("time", "integrator", "vl2")
+      != "rk2")) {
+    std::stringstream msg;
+    msg << "rk2_impulse_work requires energy-evolving flux_threshold with feedback, "
+        << "RK2 and no orbital advection." << std::endl;
+    ATHENA_ERROR(msg);
+  }
+  const std::string law = pin->GetOrAddString("cr", "threshold_law", "linear");
+  quadratic_threshold = (law == "quadratic");
+  nlld_prefactor = pin->GetOrAddReal("cr", "nlld_prefactor", 0.0);
+  if (law != "linear" && !quadratic_threshold) {
+    std::stringstream msg;
+    msg << "Unknown cr/threshold_law '" << law << "'. Choose linear or quadratic.";
+    ATHENA_ERROR(msg);
+  }
+  if (quadratic_threshold && (!flux_threshold || !NON_BAROTROPIC_EOS ||
+      !(nlld_prefactor > 0.0) || !std::isfinite(nlld_prefactor))) {
+    std::stringstream msg;
+    msg << "quadratic requires flux_threshold, gas pressure and a positive finite "
+        << "cr/nlld_prefactor in code units." << std::endl;
+    ATHENA_ERROR(msg);
+  }
+  if ((characteristic_plm || wave_limiter) && (!flux_threshold || pm->ndim != 1 ||
+      (characteristic_plm && wave_limiter) ||
+      std::string(COORDINATE_SYSTEM) != "cartesian" ||
+      pin->GetOrAddInteger("time", "cr_xorder", 2) != 2)) {
+    std::stringstream msg;
+    msg << "Choose at most one of characteristic_plm and wave_limiter. Both require "
+        << "1-D Cartesian flux_threshold and cr_xorder=2.";
+    ATHENA_ERROR(msg);
+  }
   if (!flux_threshold && closure != "jiang_oh") {
     std::stringstream msg;
     msg << "Unknown cr/streaming_closure '" << closure

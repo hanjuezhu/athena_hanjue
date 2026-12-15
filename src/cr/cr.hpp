@@ -80,6 +80,11 @@ class CosmicRay {
 
   bool flux_threshold;    // local excess-flux scattering instead of JO
   bool full_signal_speed; // HLLE bounds +/- vmax/sqrt(3)
+  bool characteristic_plm; // reconstruct E +/- sqrt(3) F_x/c in 1-D
+  bool wave_limiter;       // instead rescale only slopes leaving the two-wave cone
+  bool quadratic_threshold;
+  bool rk2_impulse_work;  // reconcile the inherited half impulse in the corrector
+  Real nlld_prefactor;  // chi^2/alpha at P_g/rho = 1 in code units
   int stream_flag; // flag to include streaming or not
   int src_flag;    // flag to include CR source term or not
 

@@ -38,12 +38,13 @@ class CRIntegrator {
               AthenaArray<Real> &vdiff_l, AthenaArray<Real> &vdiff_r,
               AthenaArray<Real> &flx);
   void AddSourceTerms(MeshBlock *pmb, const Real dt, AthenaArray<Real> &u,
-        AthenaArray<Real> &w, AthenaArray<Real> &bcc, AthenaArray<Real> &ucr);
+        AthenaArray<Real> &w, AthenaArray<Real> &bcc, AthenaArray<Real> &ucr, int stage);
   int cr_xorder;
 
  private:
   void AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<Real> &u,
-                              AthenaArray<Real> &bcc, AthenaArray<Real> &cr);
+                              const AthenaArray<Real> &prim, AthenaArray<Real> &bcc,
+                              AthenaArray<Real> &cr, int stage);
   AthenaArray<Real> new_sol_;
   AthenaArray<Real> ucr_l_, ucr_r_, ucr_lb_; // for reconstruction
   AthenaArray<Real> vdiff_l_, vdiff_r_;

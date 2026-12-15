@@ -33,6 +33,11 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
   const Real fz = pin->GetReal("problem", "fz");
   const Real peak = pin->GetReal("problem", "peak");
   const Real quad = pin->GetReal("problem", "quad");
+  const Real ec = pin->GetOrAddReal("problem", "e_cos", 0.0);
+  const Real fc = pin->GetOrAddReal("problem", "fx_cos", 0.0);
+  const Real fs = pin->GetOrAddReal("problem", "fx_sin", 0.0);
+  const bool beams = pin->GetOrAddBoolean("problem", "crossing_beams", false);
+  const bool cone_test = pin->GetOrAddBoolean("problem", "cone_test", false);
   const Real rho = pin->GetReal("problem", "rho");
   const int k = ks, j = js;
   auto &u = phydro->u;
@@ -49,7 +54,23 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
     u(IEN,k,j,i) = 1.0/(peos->GetGamma()-1.0) + 0.5*(bx*bx+by*by+bz*bz)
                  + 0.5*rho*(ux*ux+uy*uy+uz*uz);
     cr(CRE,k,j,i) = 1.0 + peak*std::exp(-40.0*x*x) + ((i-is)%4 < 2 ? quad : -quad);
-    cr(CRF1,k,j,i) = fx/pcr->vmax;
+    const Real phase = 2.0*std::acos(-1.0)*x;
+    cr(CRE,k,j,i) += ec*std::cos(phase);
+    cr(CRF1,k,j,i) = (fx + fc*std::cos(phase) + fs*std::sin(phase))/pcr->vmax;
+    if (beams) {
+      // Two positive counterpropagating eigenmodes on a nearly empty background.
+      const Real right = std::exp(-0.5*SQR((x+0.16)/0.028));
+      const Real left = 0.7*std::exp(-0.5*SQR((x-0.16)/0.028));
+      cr(CRE,k,j,i) = 1.e-9 + right + left;
+      cr(CRF1,k,j,i) = (right - left)/std::sqrt(3.0);
+    }
+    if (cone_test) {
+      // In cell 3, separate E and F slopes send out more of the weak
+      // right-moving mode than is available in that cell.
+      const int m = (i-is)%8;
+      cr(CRE,k,j,i) = m < 3 ? 1.0 : (m == 3 ? 2.0 : 3.0);
+      cr(CRF1,k,j,i) = -0.999*(m < 3 ? 1.0 : 2.0)/std::sqrt(3.0);
+    }
     cr(CRF2,k,j,i) = fy/pcr->vmax;
     cr(CRF3,k,j,i) = fz/pcr->vmax;
   }

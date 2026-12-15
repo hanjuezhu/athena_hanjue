@@ -1,5 +1,8 @@
 # Linear flux-threshold scattering
 
+See [the solver experiments](cr_solver_test.md) for the optional equilibrium
+wave model, selective reconstruction limiter and RK2 work update.
+
 This experimental closure evolves the lab-frame CR moments in Newtonian MHD.
 The existing Jiang & Oh (JO) closure is the default. Select the new one with
 `streaming_closure = flux_threshold` in the `<cr>` block.

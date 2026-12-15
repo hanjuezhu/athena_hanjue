@@ -2,7 +2,7 @@
 // Athena++ astrophysical MHD code. See LICENSE for details.
 //========================================================================================
 //! \file cr_flux_threshold.cpp
-//! \brief Local linear excess-flux closure for Newtonian CR MHD.
+//! \brief Local linear and quadratic excess-flux closures for Newtonian CR MHD.
 
 #include <cmath>
 #include <limits>
@@ -25,14 +25,20 @@ constexpr Real gamma_cr = 4.0/3.0;
 // on the active parallel branch and both transverse axes. The parallel
 // component vanishes inside the Alfven interval. v_s is zero transversely.
 struct Exchange {
-  Real impulse[3], drift, energy;
+  Real impulse[3], drift, energy, parallel_rate;
 };
 
 bool SolveExchange(Real e0, const Real f[3], const Real u[3], const Real sigma[3],
-                   Real c, Real va, Real r, Real dt, Exchange &out) {
+                   Real c, Real va, Real r, Real dt, bool quadratic,
+                   Real coeff, Exchange &out) {
   if (!(e0 >= 0.0 && dt > 0.0 && std::isfinite(va))) return false;
+  if (!(coeff >= 0.0 && std::isfinite(coeff))) return false;
   Real inverse[3];
   for (int n=0; n<3; ++n) {
+    if (n == 0 && quadratic) {
+      inverse[0] = 0.0;  // no imposed parallel diffusivity in this model
+      continue;
+    }
     if (!(sigma[n] >= 0.0 && std::isfinite(sigma[n]))) return false;
     inverse[n] = sigma[n] == 0.0 ? 0.0 : 1.0/(c*c + (c/sigma[n])/dt);
   }
@@ -44,13 +50,28 @@ bool SolveExchange(Real e0, const Real f[3], const Real u[3], const Real sigma[3
   for (int iter=0; iter<20; ++iter) {
     const Real h = gamma_cr * e;
     const Real excess = f[0] - h*u[0];
-    const bool active = std::abs(excess) > h*va && inverse[0] > 0.0;
+    const Real d = std::abs(excess) - h*va;
+    const bool active = d > 0.0 && (quadratic ? coeff > 0.0 : inverse[0] > 0.0);
     out.drift = active ? std::copysign(va, excess) : 0.0;
+    out.parallel_rate = active ? sigma[0] : 0.0;
     Real residual = e - e0, derivative = 1.0;
     for (int n=0; n<3; ++n) {
       const Real w = u[n] + (n == 0 ? out.drift : 0.0);
-      const Real a = (n == 0 && !active) ? 0.0 : inverse[n]/(1.0 + h*r*inverse[n]);
-      const Real j = a * (f[n] - h*w);
+      Real a = (n == 0 && !active) ? 0.0 : inverse[n]/(1.0 + h*r*inverse[n]);
+      Real j = a * (f[n] - h*w);
+      if (quadratic && n == 0 && active) {
+        // For fixed trial e, final excess y solves y + B dt C y^2 = d.
+        // Compute the positive root without subtracting nearly equal terms.
+        // a is the tangent d|J|/dd, with B held fixed.
+        const Real b = c*c + r*h;
+        const Real root = std::sqrt(1.0 + 4.0*b*dt*coeff*d);
+        if (!std::isfinite(root)) return false;
+        const Real y = 2.0*d/(1.0 + root);
+        const Real z = dt*coeff*y;
+        j = std::copysign(z*y, excess);
+        a = 2.0*z/root;
+        out.parallel_rate = c*coeff*y;
+      }
       out.impulse[n] = j;
       residual += (w + 0.5*r*j)*j;
       derivative -= gamma_cr * a * (w + r*j)*(w + r*j);
@@ -68,7 +89,9 @@ bool SolveExchange(Real e0, const Real f[3], const Real u[3], const Real sigma[3
 }  // namespace
 
 void CRIntegrator::AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<Real> &u,
-                                          AthenaArray<Real> &bcc, AthenaArray<Real> &cr) {
+                                          const AthenaArray<Real> &prim,
+                                          AthenaArray<Real> &bcc, AthenaArray<Real> &cr,
+                                          int stage) {
   CosmicRay *p = pmb->pcr;
   const Real c = p->vmax;
   for (int k=pmb->ks; k<=pmb->ke; ++k) {
@@ -79,8 +102,31 @@ void CRIntegrator::AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<R
         const Real st = b > 0.0 ? bxy/b : 1.0, ct = b > 0.0 ? bz/b : 0.0;
         const Real sp = bxy > 0.0 ? by/bxy : 0.0, cp = bxy > 0.0 ? bx/bxy : 1.0;
         const Real rho = u(IDN,k,j,i), va = b/std::sqrt(rho);
+        // Freeze the gas temperature at the stage primitive value. For
+        // alpha proportional to sqrt(T), C = chi^2 v_A / alpha(T).
+        Real coeff = 0.0;
+        if (p->quadratic_threshold) {
+          const Real theta = prim(IPR,k,j,i)/prim(IDN,k,j,i);
+          coeff = theta > 0.0 && std::isfinite(theta) ?
+              p->nlld_prefactor * va/std::sqrt(theta) : -1.0;
+        }
         const Real r = p->src_flag > 0 ? 1.0/rho : 0.0;
-        const Real e0 = cr(CRE,k,j,i);
+        const Real before = cr(CRE,k,j,i);
+        Real e0 = before;
+        if (p->rk2_impulse_work && stage == 2) {
+          // RK2 inherits half the predictor impulse and half its work. Recompute
+          // the work at the corrector density and momentum, holding fixed
+          // the provisional transport increments. Preserve the predictor heat.
+          // Here dt is half the full timestep. In a uniform cell the correction
+          // to gas energy is -|J_predictor|^2/(8 rho).
+          Real work = 0.0;
+          for (int n=0; n<3; ++n) {
+            const Real jhalf = dt*p->cr_force_src(n,k,j,i);
+            work += (u(IM1+n,k,j,i) - 0.5*jhalf)*jhalf/rho;
+          }
+          const Real inherited = dt*(p->q_cr_gas_total(k,j,i)-p->q_cr_gas_stream(k,j,i));
+          e0 += inherited - work;
+        }
         Real v[3], f[3], sigma[3];
         for (int n=0; n<3; ++n) {
           v[n] = u(IM1+n,k,j,i)/rho;
@@ -95,7 +141,8 @@ void CRIntegrator::AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<R
         const Real cmin = (4.0/std::sqrt(3.0)) *
             std::sqrt(along*along + v[1]*v[1] + v[2]*v[2]);
         if (!(c > cmin)
-            || !SolveExchange(e0, f, v, sigma, c, va, r, dt, result)) {
+            || !SolveExchange(e0, f, v, sigma, c, va, r, dt, p->quadratic_threshold,
+                              coeff, result)) {
           std::stringstream msg;
           msg << "flux_threshold source failed at block " << pmb->gid
               << " cell (" << i << "," << j << "," << k << "). Check vmax > "
@@ -110,12 +157,13 @@ void CRIntegrator::AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<R
         Real relax[3], eq[3];
         for (int n=0; n<3; ++n) {
           // No parallel relaxation or equilibrium source inside the interval.
-          const Real rate = (n == 0 && imp[0] == 0.0) ? 0.0 : sigma[n];
+          const Real rate = n == 0 ? result.parallel_rate : sigma[n];
           relax[n] = -rate * (f[n] - c*c*imp[n]);
           eq[n] = rate * gamma_cr * result.energy * (v[n] + r*imp[n] + drift[n]);
         }
         p->q_cr_gas_stream(k,j,i) = va*std::abs(imp[0])/dt;
-        p->q_cr_gas_total(k,j,i) = p->q_cr_gas_implicit(k,j,i) = (e0-result.energy)/dt;
+        p->q_cr_gas_total(k,j,i) = p->q_cr_gas_implicit(k,j,i) =
+            (before-result.energy)/dt;
         p->q_cr_gas_ecsource(k,j,i) = 0.0;
         InvRotateVec(st,ct,sp,cp,imp[0],imp[1],imp[2]);
         InvRotateVec(st,ct,sp,cp,drift[0],drift[1],drift[2]);
@@ -132,7 +180,7 @@ void CRIntegrator::AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<R
         }
         cr(CRE,k,j,i) = result.energy;
         if (NON_BAROTROPIC_EOS && p->src_flag > 0)
-          u(IEN,k,j,i) += e0 - result.energy;
+          u(IEN,k,j,i) += before - result.energy;
       }
     }
   }

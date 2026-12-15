@@ -211,11 +211,19 @@ void CRIntegrator::CalculateFluxes(
   //--------------------------------------------------------------------------------------
   // i-direction
 
+  const bool project = pcr->characteristic_plm && order == 2;
+  const Real sqrt3 = std::sqrt(3.0);
   // add vx velocity
   for (int k=0; k<ncells3; ++k) {
     for (int j=0; j<ncells2; ++j) {
       for (int i=0; i<ncells1; ++i) {
         ucr_vel_(NCR,k,j,i) = w(IVX,k,j,i);
+        if (project) {
+          // These are the exact waves of the homogeneous 1-D moment system.
+          // Limiting E and F independently can create a negative incoming wave.
+          ucr_vel_(CRE,k,j,i) = cr(CRE,k,j,i) + sqrt3*cr(CRF1,k,j,i);
+          ucr_vel_(CRF1,k,j,i) = cr(CRE,k,j,i) - sqrt3*cr(CRF1,k,j,i);
+        }
       }
     }
   }
@@ -229,6 +237,38 @@ void CRIntegrator::CalculateFluxes(
         pmb->precon->DonorCellX1(k, j, is-1, ie+1, ucr_vel_, ucr_l_, ucr_r_);
       } else if (order == 2) {
         pmb->precon->PiecewiseLinearX1(k, j, is-1, ie+1, ucr_vel_, ucr_l_, ucr_r_);
+        if (pcr->wave_limiter) {
+          // For each cell i, qr(i) and ql(i+1) are its two extrapolations.
+          // Scale both moments by one slope factor. This keeps the cell
+          // average and ensures nonnegative face waves for admissible cells.
+          for (int i=is-1; i<=ie+1; ++i) {
+            Real theta = 1.0;
+            for (const Real sign : {-sqrt3, sqrt3}) {
+              const Real center = cr(CRE,k,j,i) + sign*cr(CRF1,k,j,i);
+              const Real left = ucr_r_(CRE,i) + sign*ucr_r_(CRF1,i);
+              const Real right = ucr_l_(CRE,i+1) + sign*ucr_l_(CRF1,i+1);
+              const Real worst = std::min(left, right);
+              if (worst < 0.0) {
+                theta = center > 0.0 ? std::min(theta, center/(center-worst)) : 0.0;
+              }
+            }
+            if (theta < 1.0) {
+              for (int n=CRE; n<=CRF1; ++n) {
+                const Real center = cr(n,k,j,i);
+                ucr_r_(n,i) = center + theta*(ucr_r_(n,i) - center);
+                ucr_l_(n,i+1) = center + theta*(ucr_l_(n,i+1) - center);
+              }
+            }
+          }
+        } else if (project) {
+          for (int i=is; i<=ie+1; ++i) {
+            for (auto *face : {&ucr_l_, &ucr_r_}) {
+              const Real plus = (*face)(CRE,i), minus = (*face)(CRF1,i);
+              (*face)(CRE,i) = 0.5*(plus + minus);
+              (*face)(CRF1,i) = (0.5/sqrt3)*(plus - minus);
+            }
+          }
+        }
       } else {
         pmb->precon->PiecewiseParabolicX1(k, j, is-1, ie+1, ucr_vel_, ucr_l_, ucr_r_);
       }
