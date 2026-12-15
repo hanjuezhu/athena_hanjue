@@ -34,8 +34,9 @@ void CRIntegrator::CRFlux(int fdir, int il, int iu,
   Real edd23 = 0.0;
   // use sigma_l, sigma_r to get diffusion speed
   for (int i=il; i<=iu; ++i) {
-    Real vl = w_l(NCR,i);
-    Real vr = w_r(NCR,i);
+    // The homogeneous lab-frame moment system has no gas velocity shift.
+    Real vl = pmy_cr->full_signal_speed ? 0.0 : w_l(NCR,i);
+    Real vr = pmy_cr->full_signal_speed ? 0.0 : w_r(NCR,i);
 
     Real meanadv=0.5*(vl + vr);
     Real meandiffv = 0.5*(vdiff_l(i)+vdiff_r(i));

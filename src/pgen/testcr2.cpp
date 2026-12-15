@@ -102,7 +102,8 @@ void Mesh::InitUserMeshData(ParameterInput *pin) {
 
 void MeshBlock::InitUserMeshBlockData(ParameterInput *pin) {
   if(CR_ENABLED){
-    pcr->EnrollOpacityFunction(Diffusion);
+    // For the threshold closure use cr/max_opacity, without gradient stencils.
+    if (!pcr->flux_threshold) pcr->EnrollOpacityFunction(Diffusion);
   }
 }
 

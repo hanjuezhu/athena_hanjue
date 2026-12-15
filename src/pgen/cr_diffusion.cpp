@@ -279,6 +279,7 @@ void Diffusion(MeshBlock *pmb, AthenaArray<Real> &u_cr,
     }
   }
 
+  if (pcr->flux_threshold) return;
   Real invlim=1.0/pcr->vmax;
 
   // The information stored in the array

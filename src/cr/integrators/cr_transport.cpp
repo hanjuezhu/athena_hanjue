@@ -21,6 +21,7 @@
 
 // C++ headers
 #include <algorithm>   // min,max
+#include <sstream>
 
 // Athena++ headers
 #include "../../athena.hpp"
@@ -77,6 +78,14 @@ void CRIntegrator::CalculateFluxes(
   //---------------------------------------------------------------------
   for (int k=0; k<ncells3; ++k) {
     for (int j=0; j<ncells2; ++j) {
+      // A subthreshold cell can propagate undamped at the full moment speed
+      // even for arbitrarily large sigma_diff. Skip all optical-depth estimates.
+      if (pcr->full_signal_speed) {
+        for (int n=0; n<3; ++n)
+          for (int i=0; i<ncells1; ++i)
+            pcr->v_diff(n,k,j,i) = pcr->vmax * std::sqrt(1.0/3.0);
+        continue;
+      }
       // diffusion velocity along the direction of sigma vector
       // We first assume B is along x coordinate
       // Then rotate according to B direction to the actual acooridnate
@@ -408,19 +417,22 @@ void CRIntegrator::CalculateFluxes(
         // curlinear coordinate system
         pmb->pcoord->CRGradPcCoordTermsDivergence(cr, grad_pc_);
 
-        // update streaming with grad_pc
-
+        // A user callback may impose boundary face fluxes here. Threshold
+        // scattering ignores its v_adv and sigma_adv and uses the stage state.
         pcr->UpdateStreaming(pmb, cr,w,bcc,grad_pc_,k,j,is,ie);
         for (int i=is; i<=ie; ++i) {
           pcr->cr_grad_pc(0,k,j,i) = grad_pc_(0,k,j,i);
           pcr->cr_grad_pc(1,k,j,i) = grad_pc_(1,k,j,i);
           pcr->cr_grad_pc(2,k,j,i) = grad_pc_(2,k,j,i);
+          if (pcr->flux_threshold) continue;  // heat comes from the impulse
           pcr->q_cr_gas_stream(k,j,i) =
               -(pcr->v_adv(0,k,j,i)*grad_pc_(0,k,j,i)
                 + pcr->v_adv(1,k,j,i)*grad_pc_(1,k,j,i)
                 + pcr->v_adv(2,k,j,i)*grad_pc_(2,k,j,i));
         }
 
+        // The new source handles all components of the work in one step.
+        if (pcr->flux_threshold) continue;
         // calculate streaming velocity with magnetic field
         for (int i=is; i<=ie; ++i) {
           Real v1 = w(IVX,k,j,i);
@@ -523,6 +535,20 @@ void CRIntegrator::FluxDivergence(const Real wght, AthenaArray<Real> &cr_out) {
           cr_out(n,k,j,i) += wght * coord_source_(n,k,j,i);
 
   // check Ec is positive
+  if (pcr->flux_threshold) {
+    for (int k=ks; k<=ke; ++k)
+      for (int j=js; j<=je; ++j)
+        for (int i=is; i<=ie; ++i) {
+          if (!(cr_out(CRE,k,j,i) >= 0.0)) {
+            std::stringstream msg;
+            msg << "Negative or invalid CR energy after transport in block "
+                << pmb->gid << " cell (" << i << "," << j << "," << k
+                << "). Check initial flux, boundary fluxes and CFL." << std::endl;
+            ATHENA_ERROR(msg);
+          }
+        }
+    return;
+  }
   for (int k=ks; k<=ke; ++k)
     for (int j=js; j<=je; ++j)
 #pragma omp simd

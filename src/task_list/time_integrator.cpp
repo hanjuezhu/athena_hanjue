@@ -967,7 +967,8 @@ TimeIntegratorTaskList::TimeIntegratorTaskList(ParameterInput *pin, Mesh *pm) {
       } else {
         AddTask(INT_CRTC, CALC_CRTCFLX);
       }
-      AddTask(SRCTERM_CRTC,INT_CRTC);
+      // CR feedback needs the stage gas state even if hydro refluxing is delayed.
+      AddTask(SRCTERM_CRTC,(INT_CRTC|INT_HYD));
       AddTask(SEND_CRTC,SRCTERM_CRTC);
       AddTask(RECV_CRTC,NONE);
       AddTask(SETB_CRTC,(RECV_CRTC|SRCTERM_CRTC));

@@ -52,6 +52,12 @@ void CRIntegrator::AddSourceTerms(MeshBlock *pmb, const Real dt, AthenaArray<Rea
         AthenaArray<Real> &w, AthenaArray<Real> &bcc,
         AthenaArray<Real> &u_cr) {
   CosmicRay *pcr=pmb->pcr;
+  if (pcr->flux_threshold) {
+    AddFluxThresholdSource(pmb, dt, u, bcc, u_cr);
+    if (pcr->cr_source_defined)
+      pcr->UserSourceTerm_(pmb, pmb->pmy_mesh->time, dt, w, pmb->pfield->b, u_cr);
+    return;
+  }
   Real vlim = pcr->vmax;
   Real invlim = 1.0/vlim;
   Real rho_floor = pmb->peos->GetDensityFloor();

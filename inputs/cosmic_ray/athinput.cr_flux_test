@@ -1,0 +1,50 @@
+<job>
+problem_id = cr_flux_test
+
+<time>
+cfl_number = 0.3
+integrator = vl2
+xorder = 2
+cr_xorder = 2
+nlim = 200
+tlim = 1.0
+
+<mesh>
+nx1 = 128
+x1min = -0.5
+x1max = 0.5
+ix1_bc = periodic
+ox1_bc = periodic
+nx2 = 1
+x2min = 0.
+x2max = 1.
+nx3 = 1
+x3min = 0.
+x3max = 1.
+
+<hydro>
+gamma = 1.6666666666666667
+active = true
+
+<cr>
+streaming_closure = flux_threshold
+full_signal_speed = true
+vmax = 100
+max_opacity = 1.e10
+vs_flag = 1
+src_flag = 1
+
+<problem>
+rho = 1.0
+bx = 1.0
+by = 0.0
+bz = 0.0
+ux = 0.0
+uy = 0.0
+uz = 0.0
+fx = 0.0
+fy = 0.0
+fz = 0.0
+peak = 0.6
+quad = 0.0
+<par_end>

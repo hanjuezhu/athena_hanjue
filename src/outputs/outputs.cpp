@@ -1165,6 +1165,9 @@ void OutputType::LoadOutputData(MeshBlock *pmb) {
     //   problem with B parallel to the simulation direction.
     //
     // q_cr_gas_stream:
+    //   flux_threshold: v_A * abs(parallel impulse) / dt. All work and heat
+    //   are implicit in this mode and q_cr_gas_ecsource is zero.
+    //   jiang_oh:
     //   -v_adv dot grad(Pc), evaluated after UpdateStreaming(). This is a derived
     //   diagnostic for isolated streaming/Alfven-wave heating. It need not exactly
     //   equal the energy exchanged by the finite-timestep implicit source solve.
@@ -1233,6 +1236,9 @@ void OutputType::LoadOutputData(MeshBlock *pmb) {
     //   post-solve values and rotated back to code coordinates:
     //     cr_dfc_relax = -vmax*sigma_eff*Fc_after
     //     cr_dfc_eq    =  sigma_eff*v_gas*(Ec_after+Pc_after)
+    //   flux_threshold adds the active drift to the final gas velocity and
+    //   has zero parallel rate below threshold. Use cr_dfc_dt_src directly
+    //   in the stiff limit to avoid subtracting nearly equal terms.
     //   Their sum should equal cr_dfc_dt_src up to roundoff for the source step.
     //
     // Selecting "cr_flux_diag" outputs all five vector diagnostics.

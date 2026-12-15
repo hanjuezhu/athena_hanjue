@@ -119,6 +119,11 @@ void Hydro::NewBlockTimeStep() {
               dt2(i) /= (speed2);
               dt3(i) /= (speed3);
             }
+          } else if (CR_ENABLED && pmb->pcr->full_signal_speed) {
+            // Prescribing the gas does not freeze the two CR moments.
+            dt1(i) /= std::max(cspeed, std::abs(wi[IVX]));
+            dt2(i) /= std::max(cspeed, std::abs(wi[IVY]));
+            dt3(i) /= std::max(cspeed, std::abs(wi[IVZ]));
           } else { // FluidFormulation::background or disabled. Assume scalar advection:
             dt1(i) /= (std::abs(wi[IVX]));
             dt2(i) /= (std::abs(wi[IVY]));

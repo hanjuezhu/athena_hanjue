@@ -42,6 +42,8 @@ class CRIntegrator {
   int cr_xorder;
 
  private:
+  void AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<Real> &u,
+                              AthenaArray<Real> &bcc, AthenaArray<Real> &cr);
   AthenaArray<Real> new_sol_;
   AthenaArray<Real> ucr_l_, ucr_r_, ucr_lb_; // for reconstruction
   AthenaArray<Real> vdiff_l_, vdiff_r_;

@@ -68,6 +68,10 @@ inline void DefaultOpacity(MeshBlock *pmb, AthenaArray<Real> &u_cr,
     }
   }
 
+  // The threshold source rotates with the stage field directly. No gradient
+  // opacity is needed, even on the faces next to a singleton dimension.
+  if (pcr->flux_threshold) return;
+
   // Need to calculate the rotation matrix
   // We need this to determine the direction of rotation velocity
   if (MAGNETIC_FIELDS_ENABLED && (pcr->stream_flag > 0)) {
@@ -171,6 +175,7 @@ inline void DefaultStreaming(MeshBlock *pmb, AthenaArray<Real> &u_cr,
              AthenaArray<Real> &prim, AthenaArray<Real> &bcc,
              AthenaArray<Real> &grad_pc, int k, int j, int is, int ie) {
   CosmicRay *pcr=pmb->pcr;
+  if (pcr->flux_threshold) return;
   Real invlim = 1.0/pcr->vmax;
 
   for(int i=is; i<=ie; ++i) {
@@ -251,6 +256,34 @@ CosmicRay::CosmicRay(MeshBlock *pmb, ParameterInput *pin):
   max_opacity = pin->GetOrAddReal("cr", "max_opacity", BIG_NUMBER);
   stream_flag = pin->GetOrAddInteger("cr", "vs_flag", 1);
   src_flag = pin->GetOrAddInteger("cr", "src_flag", 1);
+  const std::string closure = pin->GetOrAddString("cr", "streaming_closure", "jiang_oh");
+  flux_threshold = (closure == "flux_threshold");
+  full_signal_speed = pin->GetOrAddBoolean("cr", "full_signal_speed", flux_threshold);
+  if (!flux_threshold && closure != "jiang_oh") {
+    std::stringstream msg;
+    msg << "Unknown cr/streaming_closure '" << closure
+        << "'. Choose jiang_oh or flux_threshold." << std::endl;
+    ATHENA_ERROR(msg);
+  }
+  if (flux_threshold && (!MAGNETIC_FIELDS_ENABLED || RELATIVISTIC_DYNAMICS
+                         || stream_flag <= 0 || !full_signal_speed
+                         || !(vmax > 0.0) || !std::isfinite(vmax))) {
+    std::stringstream msg;
+    msg << "flux_threshold requires Newtonian MHD, vs_flag > 0, "
+        << "full_signal_speed=true and finite vmax > 0." << std::endl;
+    ATHENA_ERROR(msg);
+  }
+  if (flux_threshold) {
+    if (pm->fluid_setup == FluidFormulation::fixed ||
+        (pm->fluid_setup != FluidFormulation::evolve && src_flag > 0)) {
+      std::stringstream msg;
+      msg << "For prescribed gas with flux_threshold use hydro/active=background "
+          << "and cr/src_flag=0 so CR transport sets the timestep." << std::endl;
+      ATHENA_ERROR(msg);
+    }
+    sigma_adv.ZeroClear();
+    v_adv.ZeroClear();
+  }
 
   int nc1 = pmb->ncells1, nc2 = pmb->ncells2, nc3 = pmb->ncells3;
   b_grad_pc.NewAthenaArray(nc3, nc2, nc1);
