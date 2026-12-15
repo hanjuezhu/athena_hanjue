@@ -7,6 +7,8 @@
 //  \brief piecewise constant (donor cell) reconstruction
 
 // Athena++ headers
+#include <algorithm>
+#include <cmath>
 #include <iostream>   // endl
 #include <sstream>    // stringstream
 #include <stdexcept>  // runtime_error
@@ -27,6 +29,24 @@ void CRIntegrator::CRFlux(int fdir, int il, int iu,
                                       AthenaArray<Real> &flx) {
   // First, get the photon diffusion speed
   Real vmax = pmy_cr->vmax;
+  if (pmy_cr->comoving) {
+    // Reconstruct (E,f/c,u), solve the conservative (Z,f/c) Riemann problem.
+    const Real a = vmax/std::sqrt(3.0);
+    for (int i=il; i<=iu; ++i) {
+      const Real ul = w_l(NCR,i), ur = w_r(NCR,i);
+      const Real sl = std::min(0.0, std::min(ul,ur)-a);
+      const Real sr = std::max(0.0, std::max(ul,ur)+a);
+      const Real fl = w_l(CRF1,i), fr = w_r(CRF1,i);
+      const Real pl = w_l(CRE,i)/3, pr = w_r(CRE,i)/3;
+      const Real zl = w_l(CRE,i) + ul*fl/vmax, zr = w_r(CRE,i) + ur*fr/vmax;
+      const Real hl = ul*(zl+pl) + vmax*fl, hr = ur*(zr+pr) + vmax*fr;
+      flx(CRE,i) = (sr*hl - sl*hr + sr*sl*(zr-zl))/(sr-sl);
+      flx(CRF1,i) = (sr*(ul*fl+vmax*pl) - sl*(ur*fr+vmax*pr)
+                     + sr*sl*(fr-fl))/(sr-sl);
+      flx(CRF2,i) = flx(CRF3,i) = 0.0;
+    }
+    return;
+  }
   Real eddl = 1.0/3.0;
   Real eddr = 1.0/3.0;
   Real edd12 = 0.0;

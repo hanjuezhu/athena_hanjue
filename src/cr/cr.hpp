@@ -79,6 +79,7 @@ class CosmicRay {
   AthenaArray<Real> cr_dfc_dt_eq;      // sigma*v_gas*(Ec+Pc) term in source-step flux equation
 
   bool flux_threshold;    // local excess-flux scattering instead of JO
+  bool comoving;          // 1-D only. u_cr stores Z = E + u f/c^2 and f/c
   bool full_signal_speed; // HLLE bounds +/- vmax/sqrt(3)
   bool characteristic_plm; // reconstruct E +/- sqrt(3) F_x/c in 1-D
   bool wave_limiter;       // instead rescale only slopes leaving the two-wave cone

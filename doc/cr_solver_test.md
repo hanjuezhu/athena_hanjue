@@ -5,6 +5,10 @@ the default for `streaming_closure = flux_threshold`. The switches below
 are independent experiments in Newtonian MHD. Set them in the input file
 before using command-line overrides.
 
+The separate [comoving experiment](cr_comoving.md) retains a prescribed
+diffusivity and uses different conserved variables. It requires a compatible
+1-D problem generator and has its own test suite.
+
 ## Run the tests
 
 ```sh

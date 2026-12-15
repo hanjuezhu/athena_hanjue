@@ -185,7 +185,7 @@ void HistoryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin, bool flag) {
             if (CR_ENABLED) {
               constexpr int prev_out = NHYDRO + 3 + (SELF_GRAVITY_ENABLED > 0) + NFIELD +
                                   NSCALARS + NRAD;
-              hst_data[prev_out + 0] += vol(i)*pcr->u_cr(IER,k,j,i);
+              hst_data[prev_out + 0] += vol(i)*pcr->u_cr(CRE,k,j,i);
               hst_data[prev_out + 1] += vol(i)*pcr->u_cr(IFR1,k,j,i);
               hst_data[prev_out + 2] += vol(i)*pcr->u_cr(IFR2,k,j,i);
               hst_data[prev_out + 3] += vol(i)*pcr->u_cr(IFR3,k,j,i);
@@ -288,7 +288,10 @@ void HistoryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin, bool flag) {
             if (CR_ENABLED) {
               constexpr int prev_out = NHYDRO + 3 + (SELF_GRAVITY_ENABLED > 0) + NFIELD +
                                   NSCALARS + NRAD;
-              hst_data[prev_out + 0] += vol(i)*pcr->u_cr(IER,k,j,i);
+              Real ec = pcr->u_cr(CRE,k,j,i);
+              if (pcr->comoving)
+                ec -= phyd->w(IVX,k,j,i)*pcr->u_cr(CRF1,k,j,i)/pcr->vmax;
+              hst_data[prev_out + 0] += vol(i)*ec;
               hst_data[prev_out + 1] += vol(i)*pcr->u_cr(IFR1,k,j,i);
               hst_data[prev_out + 2] += vol(i)*pcr->u_cr(IFR2,k,j,i);
               hst_data[prev_out + 3] += vol(i)*pcr->u_cr(IFR3,k,j,i);

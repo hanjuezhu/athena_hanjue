@@ -42,6 +42,8 @@ class CRIntegrator {
   int cr_xorder;
 
  private:
+  void AddComovingSource(MeshBlock *pmb, Real dt, AthenaArray<Real> &u,
+                         const AthenaArray<Real> &bcc, AthenaArray<Real> &cr, int stage);
   void AddFluxThresholdSource(MeshBlock *pmb, Real dt, AthenaArray<Real> &u,
                               const AthenaArray<Real> &prim, AthenaArray<Real> &bcc,
                               AthenaArray<Real> &cr, int stage);

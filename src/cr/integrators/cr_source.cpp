@@ -53,7 +53,10 @@ void CRIntegrator::AddSourceTerms(MeshBlock *pmb, const Real dt, AthenaArray<Rea
         AthenaArray<Real> &u_cr, int stage) {
   CosmicRay *pcr=pmb->pcr;
   if (pcr->flux_threshold) {
-    AddFluxThresholdSource(pmb, dt, u, w, bcc, u_cr, stage);
+    if (pcr->comoving)
+      AddComovingSource(pmb, dt, u, bcc, u_cr, stage);
+    else
+      AddFluxThresholdSource(pmb, dt, u, w, bcc, u_cr, stage);
     if (pcr->cr_source_defined)
       pcr->UserSourceTerm_(pmb, pmb->pmy_mesh->time, dt, w, pmb->pfield->b, u_cr);
     return;

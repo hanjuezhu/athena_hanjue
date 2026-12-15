@@ -257,7 +257,8 @@ CosmicRay::CosmicRay(MeshBlock *pmb, ParameterInput *pin):
   stream_flag = pin->GetOrAddInteger("cr", "vs_flag", 1);
   src_flag = pin->GetOrAddInteger("cr", "src_flag", 1);
   const std::string closure = pin->GetOrAddString("cr", "streaming_closure", "jiang_oh");
-  flux_threshold = (closure == "flux_threshold");
+  comoving = (closure == "comoving");
+  flux_threshold = comoving || (closure == "flux_threshold");
   full_signal_speed = pin->GetOrAddBoolean("cr", "full_signal_speed", flux_threshold);
   characteristic_plm = pin->GetOrAddBoolean("cr", "characteristic_plm", false);
   wave_limiter = pin->GetOrAddBoolean("cr", "wave_limiter", false);
@@ -272,6 +273,19 @@ CosmicRay::CosmicRay(MeshBlock *pmb, ParameterInput *pin):
   }
   const std::string law = pin->GetOrAddString("cr", "threshold_law", "linear");
   quadratic_threshold = (law == "quadratic");
+  if (comoving) {
+    const int order = pin->GetOrAddInteger("time", "cr_xorder", 2);
+    const auto scheme = pin->GetOrAddString("time", "integrator", "vl2");
+    if (pm->ndim != 1 || pm->multilevel || pm->orbital_advection != 0 ||
+        std::string(COORDINATE_SYSTEM) != "cartesian" || !NON_BAROTROPIC_EOS ||
+        law != "linear" || (order != 1 && order != 2) ||
+        (scheme != "vl2" && scheme != "rk2")) {
+      std::stringstream msg;
+      msg << "comoving needs 1-D single-level Cartesian adiabatic MHD, no orbital "
+          << "advection, linear law, cr_xorder 1 or 2 and vl2 or rk2.";
+      ATHENA_ERROR(msg);
+    }
+  }
   nlld_prefactor = pin->GetOrAddReal("cr", "nlld_prefactor", 0.0);
   if (law != "linear" && !quadratic_threshold) {
     std::stringstream msg;
@@ -297,7 +311,7 @@ CosmicRay::CosmicRay(MeshBlock *pmb, ParameterInput *pin):
   if (!flux_threshold && closure != "jiang_oh") {
     std::stringstream msg;
     msg << "Unknown cr/streaming_closure '" << closure
-        << "'. Choose jiang_oh or flux_threshold." << std::endl;
+        << "'. Choose jiang_oh, flux_threshold or comoving." << std::endl;
     ATHENA_ERROR(msg);
   }
   if (flux_threshold && (!MAGNETIC_FIELDS_ENABLED || RELATIVISTIC_DYNAMICS

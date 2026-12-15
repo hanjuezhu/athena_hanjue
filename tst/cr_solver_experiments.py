@@ -21,12 +21,13 @@ k = 2 * np.pi
 
 def run(n=32, c=10., cfl=.3, integ='rk2', steps=1, end=1., feedback=0,
         sigma=0., law='linear', pref=0., char=False, work=False, order=2,
-        limited=False, allow_failure=False, **params):
+        limited=False, allow_failure=False, closure='flux_threshold', **params):
     settings = {'mesh/nx1': n, 'cr/vmax': c, 'time/cfl_number': cfl,
                 'time/integrator': integ, 'time/cr_xorder': order,
                 'time/nlim': steps, 'time/tlim': end, 'cr/src_flag': feedback,
                 'hydro/active': 'true' if feedback else 'background',
                 'cr/max_opacity': sigma, 'cr/threshold_law': law,
+                'cr/streaming_closure': closure,
                 'cr/nlld_prefactor': pref, 'cr/characteristic_plm': int(char),
                 'cr/wave_limiter': int(limited),
                 'cr/rk2_impulse_work': int(work), 'problem/peak': 0}

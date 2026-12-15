@@ -1068,7 +1068,15 @@ void OutputType::LoadOutputData(MeshBlock *pmb) {
       pod = new OutputData;
       pod->type = "SCALARS";
       pod->name = "Ec";
-      pod->data.InitWithShallowSlice(pcr->u_cr,4,CRE,1);
+      if (pcr->comoving) {
+        // Output intrinsic E, including in a dump of conserved variables.
+        pod->data.NewAthenaArray(1,1,1,pcr->u_cr.GetDim1());
+        for (int i=0; i<pcr->u_cr.GetDim1(); ++i)
+          pod->data(0,0,0,i) = pcr->u_cr(CRE,0,0,i)
+              - phyd->w(IVX,0,0,i)*pcr->u_cr(CRF1,0,0,i)/pcr->vmax;
+      } else {
+        pod->data.InitWithShallowSlice(pcr->u_cr,4,CRE,1);
+      }
       AppendOutputDataNode(pod);
       num_vars_++;
     }

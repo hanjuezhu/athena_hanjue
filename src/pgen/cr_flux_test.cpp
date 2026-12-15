@@ -27,7 +27,10 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
     ATHENA_ERROR(msg);
   }
   const Real bx = pin->GetReal("problem", "bx"), by = pin->GetReal("problem", "by");
-  const Real bz = pin->GetReal("problem", "bz"), ux = pin->GetReal("problem", "ux");
+  const Real bz = pin->GetReal("problem", "bz"), u0 = pin->GetReal("problem", "ux");
+  const Real du = pin->GetOrAddReal("problem", "ux_slope", 0.0);
+  const Real de = pin->GetOrAddReal("problem", "e_slope", 0.0);
+  const Real df = pin->GetOrAddReal("problem", "fx_slope", 0.0);
   const Real uy = pin->GetReal("problem", "uy"), uz = pin->GetReal("problem", "uz");
   const Real fx = pin->GetReal("problem", "fx"), fy = pin->GetReal("problem", "fy");
   const Real fz = pin->GetReal("problem", "fz");
@@ -44,6 +47,7 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
   auto &cr = pcr->u_cr;
   for (int i=is; i<=ie; ++i) {
     const Real x = pcoord->x1v(i);
+    const Real ux = u0 + du*x;
     pfield->b.x1f(k,j,i) = bx;
     pfield->b.x2f(k,j,i) = pfield->b.x2f(k,j+1,i) = by;
     pfield->b.x3f(k,j,i) = pfield->b.x3f(k+1,j,i) = bz;
@@ -55,8 +59,8 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
                  + 0.5*rho*(ux*ux+uy*uy+uz*uz);
     cr(CRE,k,j,i) = 1.0 + peak*std::exp(-40.0*x*x) + ((i-is)%4 < 2 ? quad : -quad);
     const Real phase = 2.0*std::acos(-1.0)*x;
-    cr(CRE,k,j,i) += ec*std::cos(phase);
-    cr(CRF1,k,j,i) = (fx + fc*std::cos(phase) + fs*std::sin(phase))/pcr->vmax;
+    cr(CRE,k,j,i) += de*x + ec*std::cos(phase);
+    cr(CRF1,k,j,i) = (fx + df*x + fc*std::cos(phase) + fs*std::sin(phase))/pcr->vmax;
     if (beams) {
       // Two positive counterpropagating eigenmodes on a nearly empty background.
       const Real right = std::exp(-0.5*SQR((x+0.16)/0.028));
@@ -73,6 +77,7 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
     }
     cr(CRF2,k,j,i) = fy/pcr->vmax;
     cr(CRF3,k,j,i) = fz/pcr->vmax;
+    if (pcr->comoving) cr(CRE,k,j,i) += ux*cr(CRF1,k,j,i)/pcr->vmax;
   }
   pfield->b.x1f(k,j,ie+1) = bx;
 }
@@ -83,9 +88,13 @@ void Mesh::UserWorkAfterLoop(ParameterInput *) {
   auto &cr = b->pcr->u_cr;
   const int k = b->ks, j = b->js;
   std::ofstream file("cr_flux_test.dat");
-  file << std::setprecision(17) << "# x E Fx Fy Fz rho mx my mz Eg Qstream Gx Gy Gz\n";
+  file << std::setprecision(17) << "# x E " << (b->pcr->comoving ? "fx fy fz" : "Fx Fy Fz")
+       << " rho mx my mz Eg Qstream Gx Gy Gz\n";
   for (int i=b->is; i<=b->ie; ++i) {
-    file << b->pcoord->x1v(i) << " " << cr(CRE,k,j,i);
+    Real e = cr(CRE,k,j,i);
+    if (b->pcr->comoving)
+      e -= (u(IM1,k,j,i)/u(IDN,k,j,i))*cr(CRF1,k,j,i)/b->pcr->vmax;
+    file << b->pcoord->x1v(i) << " " << e;
     for (int n=0; n<3; ++n) file << " " << b->pcr->vmax*cr(CRF1+n,k,j,i);
     for (int n=0; n<5; ++n) file << " " << u(n,k,j,i);
     file << " " << b->pcr->q_cr_gas_stream(k,j,i);

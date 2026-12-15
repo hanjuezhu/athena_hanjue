@@ -85,6 +85,9 @@ void Hydro::NewBlockTimeStep() {
           wi[IVX] = w(IVX,k,j,i);
           wi[IVY] = w(IVY,k,j,i);
           wi[IVZ] = w(IVZ,k,j,i);
+          const Real cx = CR_ENABLED && pmb->pcr->comoving
+              ? std::max(cspeed, std::abs(wi[IVX]) + pmb->pcr->vmax/std::sqrt(3.0))
+              : cspeed;
           if (NON_BAROTROPIC_EOS) wi[IPR] = w(IPR,k,j,i);
           if (fluid_status == FluidFormulation::evolve) {
             if (MAGNETIC_FIELDS_ENABLED) {
@@ -94,7 +97,7 @@ void Hydro::NewBlockTimeStep() {
               wi[IBY] = bcc(IB2,k,j,i);
               wi[IBZ] = bcc(IB3,k,j,i);
               Real cf = pmb->peos->FastMagnetosonicSpeed(wi,bx);
-              Real speed = std::max(cspeed,(std::abs(wi[IVX]) + cf));
+              Real speed = std::max(cx,(std::abs(wi[IVX]) + cf));
               dt1(i) /= (speed);
 
               wi[IBY] = bcc(IB3,k,j,i);
@@ -112,7 +115,7 @@ void Hydro::NewBlockTimeStep() {
               dt3(i) /= (speed);
             } else {
               Real cs = pmb->peos->SoundSpeed(wi);
-              Real speed1 = std::max(cspeed, (std::abs(wi[IVX]) + cs));
+              Real speed1 = std::max(cx, (std::abs(wi[IVX]) + cs));
               Real speed2 = std::max(cspeed, (std::abs(wi[IVY]) + cs));
               Real speed3 = std::max(cspeed, (std::abs(wi[IVZ]) + cs));
               dt1(i) /= (speed1);
@@ -121,7 +124,7 @@ void Hydro::NewBlockTimeStep() {
             }
           } else if (CR_ENABLED && pmb->pcr->full_signal_speed) {
             // Prescribing the gas does not freeze the two CR moments.
-            dt1(i) /= std::max(cspeed, std::abs(wi[IVX]));
+            dt1(i) /= std::max(cx, std::abs(wi[IVX]));
             dt2(i) /= std::max(cspeed, std::abs(wi[IVY]));
             dt3(i) /= std::max(cspeed, std::abs(wi[IVZ]));
           } else { // FluidFormulation::background or disabled. Assume scalar advection:
