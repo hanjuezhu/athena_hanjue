@@ -19,11 +19,11 @@
 #include "../parameter_input.hpp"
 
 void MeshBlock::ProblemGenerator(ParameterInput *pin) {
-  if (!CR_ENABLED || !MAGNETIC_FIELDS_ENABLED || !NON_BAROTROPIC_EOS ||
+  if (!CR_ENABLED || !MAGNETIC_FIELDS_ENABLED ||
       pmy_mesh->nbtotal != 1 || block_size.nx2 != 1 || block_size.nx3 != 1 ||
       !pcr->flux_threshold) {
     std::stringstream msg;
-    msg << "cr_flux_test requires one 1-D adiabatic MHD block with flux_threshold.";
+    msg << "cr_flux_test requires one 1-D MHD block with flux_threshold or comoving.";
     ATHENA_ERROR(msg);
   }
   const Real bx = pin->GetReal("problem", "bx"), by = pin->GetReal("problem", "by");
@@ -41,13 +41,29 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
   const Real fs = pin->GetOrAddReal("problem", "fx_sin", 0.0);
   const bool beams = pin->GetOrAddBoolean("problem", "crossing_beams", false);
   const bool cone_test = pin->GetOrAddBoolean("problem", "cone_test", false);
-  const Real rho = pin->GetReal("problem", "rho");
+  const Real rho0 = pin->GetReal("problem", "rho");
+  const Real dc = pin->GetOrAddReal("problem", "rho_cos", 0.0);
+  const Real seed = pin->GetOrAddReal("problem", "sound_seed", 0.0);
+  const Real mode = pin->GetOrAddReal("problem", "sound_mode", 32.0);
+  const Real side = pin->GetOrAddReal("problem", "sound_direction", 1.0);
+  const Real e0 = pin->GetOrAddReal("problem", "e0", 1.0);
+  const bool saturated = pin->GetOrAddBoolean("problem", "saturated", false);
+  if ((seed != 0 || saturated) && !pcr->comoving) {
+    std::stringstream msg;
+    msg << "sound_seed and saturated require comoving.";
+    ATHENA_ERROR(msg);
+  }
   const int k = ks, j = js;
   auto &u = phydro->u;
   auto &cr = pcr->u_cr;
   for (int i=is; i<=ie; ++i) {
     const Real x = pcoord->x1v(i);
-    const Real ux = u0 + du*x;
+    const Real phase = 2.0*std::acos(-1.0)*x;
+    const Real dr = seed*std::cos(mode*phase);
+    const Real rho = rho0*(1.0+dc*std::cos(phase)+dr);
+    const Real cs2 = NON_BAROTROPIC_EOS ? peos->GetGamma()/rho0 :
+        SQR(peos->GetIsoSoundSpeed());
+    const Real ux = u0 + du*x + side*std::sqrt(cs2 + 2.0*e0/(9.0*rho0))*dr;
     pfield->b.x1f(k,j,i) = bx;
     pfield->b.x2f(k,j,i) = pfield->b.x2f(k,j+1,i) = by;
     pfield->b.x3f(k,j,i) = pfield->b.x3f(k+1,j,i) = bz;
@@ -55,12 +71,17 @@ void MeshBlock::ProblemGenerator(ParameterInput *pin) {
     u(IM1,k,j,i) = rho*ux;
     u(IM2,k,j,i) = rho*uy;
     u(IM3,k,j,i) = rho*uz;
-    u(IEN,k,j,i) = 1.0/(peos->GetGamma()-1.0) + 0.5*(bx*bx+by*by+bz*bz)
-                 + 0.5*rho*(ux*ux+uy*uy+uz*uz);
-    cr(CRE,k,j,i) = 1.0 + peak*std::exp(-40.0*x*x) + ((i-is)%4 < 2 ? quad : -quad);
-    const Real phase = 2.0*std::acos(-1.0)*x;
+    if (NON_BAROTROPIC_EOS) {
+      u(IEN,k,j,i) = (1.0+peos->GetGamma()*dr)/(peos->GetGamma()-1.0)
+                   + 0.5*(bx*bx+by*by+bz*bz) + 0.5*rho*(ux*ux+uy*uy+uz*uz);
+    }
+    cr(CRE,k,j,i) = e0 + peak*std::exp(-40.0*x*x) + ((i-is)%4 < 2 ? quad : -quad);
     cr(CRE,k,j,i) += de*x + ec*std::cos(phase);
+    cr(CRE,k,j,i) *= 1.0 + (2.0/3.0)*dr;
     cr(CRF1,k,j,i) = (fx + df*x + fc*std::cos(phase) + fs*std::sin(phase))/pcr->vmax;
+    if (saturated)
+      cr(CRF1,k,j,i) = (4.0/3.0)*cr(CRE,k,j,i)*std::abs(bx)/
+                       (std::sqrt(rho)*pcr->vmax);
     if (beams) {
       // Two positive counterpropagating eigenmodes on a nearly empty background.
       const Real right = std::exp(-0.5*SQR((x+0.16)/0.028));
@@ -96,7 +117,8 @@ void Mesh::UserWorkAfterLoop(ParameterInput *) {
       e -= (u(IM1,k,j,i)/u(IDN,k,j,i))*cr(CRF1,k,j,i)/b->pcr->vmax;
     file << b->pcoord->x1v(i) << " " << e;
     for (int n=0; n<3; ++n) file << " " << b->pcr->vmax*cr(CRF1+n,k,j,i);
-    for (int n=0; n<5; ++n) file << " " << u(n,k,j,i);
+    for (int n=0; n<NHYDRO; ++n) file << " " << u(n,k,j,i);
+    if (!NON_BAROTROPIC_EOS) file << " 0";
     file << " " << b->pcr->q_cr_gas_stream(k,j,i);
     for (int n=0; n<3; ++n) file << " " << b->pcr->cr_force_src(n,k,j,i);
     file << "\n";

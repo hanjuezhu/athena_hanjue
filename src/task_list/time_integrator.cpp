@@ -965,7 +965,13 @@ TimeIntegratorTaskList::TimeIntegratorTaskList(ParameterInput *pin, Mesh *pm) {
         AddTask(RECV_CRTCFLX,CALC_CRTCFLX);
         AddTask(INT_CRTC,RECV_CRTCFLX);
       } else {
-        AddTask(INT_CRTC, CALC_CRTCFLX);
+        // Optional longitudinal HLL reads the current CR state in the gas
+        // Riemann solver. Finish that read before overwriting the stage.
+        if (pin->GetOrAddBoolean("cr", "longitudinal_hll", false)) {
+          AddTask(INT_CRTC, (CALC_CRTCFLX|CALC_HYDFLX));
+        } else {
+          AddTask(INT_CRTC, CALC_CRTCFLX);
+        }
       }
       // CR feedback needs the stage gas state even if hydro refluxing is delayed.
       AddTask(SRCTERM_CRTC,(INT_CRTC|INT_HYD));

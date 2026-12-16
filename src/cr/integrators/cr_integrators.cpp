@@ -70,13 +70,12 @@ CRIntegrator::CRIntegrator(CosmicRay *pcr, ParameterInput *pin) {
 
   dflx_.NewAthenaArray(NCR,ncells1);
 
-  // arrays for spatial recontruction
-  //NCR+1 represent Ecr, Fcr1, Fcr2, Fcr3 and vel
-  ucr_l_.NewAthenaArray(NCR+1,ncells1);
-  ucr_lb_.NewAthenaArray(NCR+1,ncells1);
-
-  ucr_r_.NewAthenaArray(NCR+1,ncells1);
-  ucr_vel_.NewAthenaArray(NCR+1,ncells3,ncells2,ncells1);
+  // E, f/c, velocity, and (for streaming dissipation) the stage density.
+  const int nrec = NCR + 1 + static_cast<int>(pcr->streaming_dissipation);
+  ucr_l_.NewAthenaArray(nrec,ncells1);
+  ucr_lb_.NewAthenaArray(nrec,ncells1);
+  ucr_r_.NewAthenaArray(nrec,ncells1);
+  ucr_vel_.NewAthenaArray(nrec,ncells3,ncells2,ncells1);
 
   vdiff_l_.NewAthenaArray(ncells1);
   vdiff_r_.NewAthenaArray(ncells1);

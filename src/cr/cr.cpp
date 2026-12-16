@@ -258,6 +258,20 @@ CosmicRay::CosmicRay(MeshBlock *pmb, ParameterInput *pin):
   src_flag = pin->GetOrAddInteger("cr", "src_flag", 1);
   const std::string closure = pin->GetOrAddString("cr", "streaming_closure", "jiang_oh");
   comoving = (closure == "comoving");
+  longitudinal_hll = pin->GetOrAddBoolean("cr", "longitudinal_hll", false);
+  if (longitudinal_hll && (!comoving || NON_BAROTROPIC_EOS ||
+                           std::string(RIEMANN_SOLVER) != "hlld")) {
+    std::stringstream msg;
+    msg << "longitudinal_hll requires the isothermal HLLD build and comoving.";
+    ATHENA_ERROR(msg);
+  }
+  streaming_dissipation = pin->GetOrAddBoolean("cr", "streaming_dissipation", false);
+  if (streaming_dissipation && (!comoving || GENERAL_EOS)) {
+    std::stringstream msg;
+    msg << "streaming_dissipation requires cr/streaming_closure=comoving "
+        << "and an isothermal or ideal gas.";
+    ATHENA_ERROR(msg);
+  }
   flux_threshold = comoving || (closure == "flux_threshold");
   full_signal_speed = pin->GetOrAddBoolean("cr", "full_signal_speed", flux_threshold);
   characteristic_plm = pin->GetOrAddBoolean("cr", "characteristic_plm", false);
@@ -277,11 +291,11 @@ CosmicRay::CosmicRay(MeshBlock *pmb, ParameterInput *pin):
     const int order = pin->GetOrAddInteger("time", "cr_xorder", 2);
     const auto scheme = pin->GetOrAddString("time", "integrator", "vl2");
     if (pm->ndim != 1 || pm->multilevel || pm->orbital_advection != 0 ||
-        std::string(COORDINATE_SYSTEM) != "cartesian" || !NON_BAROTROPIC_EOS ||
+        std::string(COORDINATE_SYSTEM) != "cartesian" ||
         law != "linear" || (order != 1 && order != 2) ||
         (scheme != "vl2" && scheme != "rk2")) {
       std::stringstream msg;
-      msg << "comoving needs 1-D single-level Cartesian adiabatic MHD, no orbital "
+      msg << "comoving needs 1-D single-level Cartesian MHD, no orbital "
           << "advection, linear law, cr_xorder 1 or 2 and vl2 or rk2.";
       ATHENA_ERROR(msg);
     }

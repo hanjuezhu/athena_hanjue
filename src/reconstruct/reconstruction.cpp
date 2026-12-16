@@ -232,7 +232,7 @@ Reconstruction::Reconstruction(MeshBlock *pmb, ParameterInput *pin) :
 
   int nsize = std::max(NWAVE, NSCALARS);
   if(CR_ENABLED)
-    nsize = std::max(nsize,5);
+    nsize = std::max(nsize,NCR+2);
 
 
   scr1_ni_.NewAthenaArray(nsize, nc1);

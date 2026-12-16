@@ -19,6 +19,11 @@
 // Athena++ headers
 #include "../../../athena.hpp"
 #include "../../../athena_arrays.hpp"
+#if CR_ENABLED
+#include "../../../cr/cr.hpp"
+#include "../../../cr/integrators/cr_streaming_flux.hpp"
+#include "../../../coordinates/coordinates.hpp"
+#endif
 #include "../../../eos/eos.hpp"
 #include "../../hydro.hpp"
 
@@ -87,6 +92,55 @@ void Hydro::RiemannSolver(const int k, const int j, const int il, const int iu,
     ur.mz = wri[IVZ]*ur.d;
     ur.by = wri[IBY];
     ur.bz = wri[IBZ];
+
+#if CR_ENABLED
+    // Optional exact longitudinal subspace: transverse characteristics
+    // decouple and the normal magnetic stress is constant in Cartesian 1-D.
+    // Retain the stress in the flux. No change to the global CFL bound.
+    if (pmy_block->pcr->longitudinal_hll &&
+        ul.by == 0 && ul.bz == 0 && ur.by == 0 && ur.bz == 0 &&
+        ul.my == 0 && ul.mz == 0 && ur.my == 0 && ur.mz == 0) {
+      const Real vl = wli[IVX], vr = wri[IVX];
+      const auto longitudinal = [&](Real speed, Real &mass, Real &momentum) {
+        const Real sl = std::min(0.0,std::min(vl,vr)-speed);
+        const Real sr = std::max(0.0,std::max(vl,vr)+speed);
+        const Real inv = 1.0/(sr-sl);
+        mass = (sr*ul.mx-sl*ur.mx+sr*sl*(ur.d-ul.d))*inv;
+        momentum = (sr*(ul.mx*vl+cs*cs*ul.d)-sl*(ur.mx*vr+cs*cs*ur.d)
+                    +sr*sl*(ur.mx-ul.mx))*inv;
+      };
+      Real mass, momentum;
+      longitudinal(cs,mass,momentum);
+      CosmicRay *cr = pmy_block->pcr;
+      if (cr->streaming_dissipation && cr->src_flag > 0) {
+        // Use the equilibrium speed only for numerical viscosity. The CR
+        // pressure force itself still comes from the conservative exchange.
+        const Real c = cr->vmax;
+        const auto cell = [&](int ii) {
+          const Real v = w(IVX,k,j,ii), f = cr->u_cr(CRF1,k,j,ii);
+          return cr_streaming::Face<Real>{w(IDN,k,j,ii),v,
+                                          cr->u_cr(CRE,k,j,ii)-v*f/c,f};
+        };
+        const auto l = cell(i-1), r = cell(i);
+        const Real al = std::abs(bxi)/std::sqrt(l.rho);
+        const Real ar = std::abs(bxi)/std::sqrt(r.rho);
+        const Real tau = std::min(cr->sigma_diff(0,k,j,i-1)*pmy_block->pcoord->dx1f(i-1),
+                                  cr->sigma_diff(0,k,j,i)*pmy_block->pcoord->dx1f(i));
+        const Real weight = cr_streaming::Weight(l,r,al,ar,c)*cr_streaming::DepthFactor(tau);
+        if (weight > 0) {
+          Real meq, peq;
+          longitudinal(std::max(cs,cr_streaming::Sound(l,r,cs,c)),meq,peq);
+          mass += weight*(meq-mass);
+          momentum += weight*(peq-momentum);
+        }
+      }
+      flx(IDN,k,j,i) = mass;
+      flx(ivx,k,j,i) = momentum - 0.5*bxi*bxi;
+      flx(ivy,k,j,i) = flx(ivz,k,j,i) = ey(k,j,i) = ez(k,j,i) = 0.0;
+      wct(k,j,i) = GetWeightForCT(flx(IDN,k,j,i),ul.d,ur.d,dxw(i),dt);
+      continue;
+    }
+#endif
 
     //--- Step 2.  Compute L & R wave speeds according to Miyoshi & Kusano, eqn. (67)
 

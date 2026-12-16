@@ -75,7 +75,8 @@ void CRIntegrator::AddComovingSource(MeshBlock *pmb, Real dt, AthenaArray<Real> 
     cr(CRF1,k,j,i) = f1/c;
     if (p->src_flag > 0) {
       u(IM1,k,j,i) += impulse;
-      u(IEN,k,j,i) += transfer;
+      // The isothermal reservoir removes the heat. There is no gas energy slot.
+      if (NON_BAROTROPIC_EOS) u(IEN,k,j,i) += transfer;
     }
     p->q_cr_gas_total(k,j,i) = p->q_cr_gas_implicit(k,j,i) = transfer/dt;
     p->q_cr_gas_stream(k,j,i) = heat/dt;

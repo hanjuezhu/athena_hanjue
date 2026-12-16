@@ -7,6 +7,7 @@ integrator = vl2
 xorder = 2
 cr_xorder = 2
 nlim = 200
+ncycle_out = 1000
 tlim = 1.0
 
 <mesh>
@@ -24,10 +25,13 @@ x3max = 1.
 
 <hydro>
 gamma = 1.6666666666666667
+iso_sound_speed = 1.0
 active = true
 
 <cr>
 streaming_closure = flux_threshold
+streaming_dissipation = false
+longitudinal_hll = false
 threshold_law = linear
 nlld_prefactor = 0
 characteristic_plm = false
@@ -41,6 +45,12 @@ src_flag = 1
 
 <problem>
 rho = 1.0
+rho_cos = 0.0
+sound_seed = 0.0
+sound_mode = 32
+sound_direction = 1
+e0 = 1.0
+saturated = false
 bx = 1.0
 by = 0.0
 bz = 0.0

@@ -27,6 +27,7 @@
 #include "../../athena.hpp"
 #include "../../athena_arrays.hpp"
 #include "../../coordinates/coordinates.hpp"
+#include "../../eos/eos.hpp"
 #include "../../mesh/mesh.hpp"
 #include "../../parameter_input.hpp"
 #include "../../reconstruct/reconstruction.hpp"
@@ -35,6 +36,7 @@
 
 // class header
 #include "./cr_integrators.hpp"
+#include "./cr_streaming_flux.hpp"
 
 // MPI/OpenMP header
 #ifdef MPI_PARALLEL
@@ -218,6 +220,7 @@ void CRIntegrator::CalculateFluxes(
     for (int j=0; j<ncells2; ++j) {
       for (int i=0; i<ncells1; ++i) {
         ucr_vel_(NCR,k,j,i) = w(IVX,k,j,i);
+        if (pcr->streaming_dissipation) ucr_vel_(NCR+1,k,j,i) = w(IDN,k,j,i);
         Real e = cr(CRE,k,j,i);
         if (pcr->comoving) {
           e -= w(IVX,k,j,i)*cr(CRF1,k,j,i)/pcr->vmax;
@@ -287,6 +290,41 @@ void CRIntegrator::CalculateFluxes(
 
       // calculate the flux
       CRFlux(CRF1, is, ie+1, ucr_l_, ucr_r_, vdiff_l_, vdiff_r_, dflx_);
+      if (pcr->streaming_dissipation) {
+        const Real c = pcr->vmax;
+        const auto face = [](const AthenaArray<Real> &q, int i) {
+          return cr_streaming::Face<Real>{q(NCR+1,i), q(NCR,i), q(CRE,i), q(CRF1,i)};
+        };
+        const auto alfven = [&](int i) {
+          return std::abs(bcc(IB1,k,j,i))/std::sqrt(w(IDN,k,j,i));
+        };
+        const auto center = [&](int i) {
+          const Real v = w(IVX,k,j,i), f = cr(CRF1,k,j,i);
+          return cr_streaming::Face<Real>{w(IDN,k,j,i),v,cr(CRE,k,j,i)-v*f/c,f};
+        };
+        for (int i=is; i<=ie+1; ++i) {
+          const Real al = alfven(i-1), ar = alfven(i);
+          const Real weight = cr_streaming::Weight(center(i-1),center(i),al,ar,c);
+          if (!(weight > 0)) continue;
+          const Real va = std::copysign(0.5*(al+ar),cr(CRF1,k,j,i));
+          const Real tau = std::min(pcr->sigma_diff(0,k,j,i-1)*pco->dx1f(i-1),
+                                    pcr->sigma_diff(0,k,j,i)*pco->dx1f(i));
+          const Real cs = NON_BAROTROPIC_EOS ?
+              std::sqrt(pmb->peos->GetGamma()*(w(IPR,k,j,i-1)+w(IPR,k,j,i))/
+                        (w(IDN,k,j,i-1)+w(IDN,k,j,i))) : pmb->peos->GetIsoSoundSpeed();
+          // Isothermal HLLD uses the fast speed in its density and
+          // longitudinal momentum fluxes even in parallel propagation.
+          Real gas = cs;
+          if (pcr->longitudinal_hll) {
+            if (pcr->src_flag > 0)
+              gas = cr_streaming::Sound(center(i-1),center(i),cs,c);
+          } else if (!NON_BAROTROPIC_EOS) {
+            gas = std::max(cs,std::max(al,ar));
+          }
+          cr_streaming::Correct(face(ucr_l_,i),face(ucr_r_,i),c,va,gas,tau,weight,
+                                dflx_(CRE,i),dflx_(CRF1,i));
+        }
+      }
       // store the flux
       for (int n=0; n<NCR; ++n) {
 #pragma omp simd

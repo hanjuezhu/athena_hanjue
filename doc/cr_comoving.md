@@ -1,7 +1,10 @@
 # A gas-frame two-moment experiment
 
-This option is restricted to single-level, field-aligned, Cartesian 1-D adiabatic
-MHD. The default remains `jiang_oh`. The `flux_threshold` option and its two
+This option is restricted to single-level, field-aligned, Cartesian 1-D MHD.
+Isothermal runs remove the heat through the imposed equation of state and
+require `rk2_impulse_work = false`. See the optional
+[streaming dissipation and longitudinal flux](cr_streaming_dissipation.md).
+The default remains `jiang_oh`. The `flux_threshold` option and its two
 force laws are unchanged. Use a problem generator that explicitly initializes
 the new conservative variables. The supplied `cr_flux_test` does so.
 
@@ -68,8 +71,9 @@ The code stores `CRE = Z`, `CRF1 = f/c`, `CRF2 = CRF3 = 0`. Boundary states,
 user sources and any opacity callback must respect these conventions.
 Standard Ec output and the test table report $E=Z-uq$. The usual Fc output
 reports $f/c$, while the test table and its `problem/fx` parameter use $f$.
-With feedback, absent external sources, the conserved totals are
-$\rho u+q$ and $E_g+Z$. The gas internal heat is $Q$.
+With feedback and no external sources, the conserved total momentum is
+$\rho u+q$. With an evolving gas energy the total $E_g+Z$ is also conserved.
+The gas internal heat is $Q$.
 
 For a boost $u'=u+U$, $x'=x+Ut$, $q$ and $E$ are invariant and $Z'=Z+Uq$.
 The Z equation transforms into itself plus $U$ times the q equation. With
