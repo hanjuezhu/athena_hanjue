@@ -54,16 +54,22 @@ inline void Correct(const Face<T> &l, const Face<T> &r, T c, T va, T cs, T tau, 
         l.rho > 0 && r.rho > 0 && l.e > root3*std::abs(l.fc) &&
         r.e > root3*std::abs(r.fc))) return;
 
-  const T rho = (l.rho+r.rho)/2, e = (l.e+r.e)/2, u = (l.u+r.u)/2;
+  const T rho = (l.rho+r.rho)/2, e = (l.e+r.e)/2;
   const T q = (T(4)/3)*va*e/(c*c), delta = (r.rho-l.rho)/rho;
-  const T p = (r.e-l.e)/e, eta = p-(T(2)/3)*delta;
+  const T p = (r.e-l.e)/e;
   const T d = e-q*(va+q/rho);
   if (!(d > 0)) return;
-  // In the comoving frame, relax eta at the moment speed. Remove the
-  // equilibrium tangent of the q jump and the corresponding part of Z.
-  // Leave the fast off-equilibrium deviation of f at full dissipation.
+  // Correct the equilibrium part of the flux moment in both equations of state.
   const T dq = q*(p-delta/2);
+#if defined(NON_BAROTROPIC_EOS) && NON_BAROTROPIC_EOS
+  // Streaming heating changes the acoustic response. Keep full HLL dissipation
+  // on Z so a density jump cannot directly correct the CR energy flux.
+  const T dz = T(0);
+#else
+  // Isothermal compression follows p = 2 delta/3 in the strong-field limit.
+  const T u = (l.u+r.u)/2, eta = p-(T(2)/3)*delta;
   const T dz = (r.e-l.e)-d*eta + q*(r.u-l.u) + u*dq;
+#endif
   const T inv = 1/(sr-sl);
   const T strength = -weight*sl*sr*inv*(1-cs/a)*DepthFactor(tau);
   T fz = strength*dz, ff = strength*c*dq;

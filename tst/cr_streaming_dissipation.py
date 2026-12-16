@@ -73,6 +73,22 @@ def controls():
     print("PASS transparent, zero field, plateau, signed extrema, conservation and activation")
 
 
+def moment_corrections():
+    # On a saturated branch at rest, Z = E. A density jump changes the
+    # flux moment at O(dt). With adiabatic gas it changes Z only indirectly
+    # at O(dt^2), whereas the isothermal face correction enters at O(dt).
+    changes = []
+    for dt in (2.e-5, 1.e-5):
+        opts = dict(static=True, rho_cos=.25, saturated=1, n=32, sigma=32.,
+                    c=60., order=1, steps=1, end=dt)
+        off, on = (solve(on=flag, **opts) for flag in (False, True))
+        changes.append(np.max(abs(on[:, 1:3]-off[:, 1:3]), axis=0))
+    full, half = changes
+    assert np.all(full > 1.e-12), changes
+    np.testing.assert_allclose(half/full, [.5 if iso else .25, .5], rtol=.1)
+    print("PASS energy and flux moment corrections", half/full)
+
+
 def wave(n, enabled, side, diffusive=False):
     # Local isothermal response in a background with dP/dx < 0.
     # end is short, but the fast mode may sample the open boundaries.
@@ -99,6 +115,7 @@ def wave(n, enabled, side, diffusive=False):
 
 if __name__ == "__main__":
     controls()
+    moment_corrections()
     if iso:
         # Evolving the gas without CR feedback must give the same density and
         # momentum for different CR amplitudes, even on saturated faces.

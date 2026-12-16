@@ -2,7 +2,7 @@
 
 This is an opt-in experiment for the [comoving balance laws](cr_comoving.md).
 The physical flux, scattering law, thermalization and time-step bound are unchanged.
-Both new flags default to false. The standard Jiang & Oh solver is unchanged.
+Both flags default to false. The standard Jiang & Oh solver is unchanged.
 
 ## Configuration
 
@@ -33,7 +33,25 @@ double precision and primitive PLM with matching orders. The paired switches
 target a gas with momentum feedback. When feedback is disabled, the longitudinal
 gas flux uses $c_i$ independently of the CR state.
 
-## Why the two jumps must be treated together
+For ideal adiabatic gas use the following CR settings. The longitudinal gas
+solver is available only with isothermal HLLD.
+
+```ini
+<cr>
+streaming_closure = comoving
+streaming_dissipation = true
+longitudinal_hll = false
+full_signal_speed = true
+```
+
+In this configuration the correction acts only on the flux moment $f/c$.
+The energy variable $Z$ keeps its full HLL dissipation. Streaming heating
+changes the pressure response of an adiabatic wave, and applying the
+isothermal compression relation to $Z$ can amplify short waves. Turning
+`streaming_dissipation` off removes both extra face corrections. Scattering
+and gas feedback have separate controls.
+
+## Matching the two jumps in isothermal gas
 
 Consider a smooth, active streaming branch near gas at rest. Use signed
 $A=\mathrm{sgn}(f)|B_x|/\sqrt{\rho}$, $a=c/\sqrt{3}$, $P=E/3$ and
@@ -81,6 +99,8 @@ c m
 \end{pmatrix}.
 $$
 
+For ideal adiabatic gas the first component of this vector is zero.
+The second component, the weight and the limiter still apply.
 Here $s_L<0<s_R$ are the original moment bounds. This keeps the fast
 dissipation of flux departures from saturation. A face limiter checks
 the two modified HLL intermediate states against
@@ -111,8 +131,7 @@ The gas pressure flux still uses $c_i^2\rho$. Conventional isothermal
 HLLD can damp longitudinal motion at the fast MHD speed even for a
 purely parallel wave. With the longitudinal switch off, the CR routine
 uses $\max(c_i,|A_L|,|A_R|)$ in isothermal runs, or the gas sound speed
-in ideal adiabatic runs. The latter is an experimental extension.
-Heat feedback changes the active tangent.
+in ideal adiabatic runs.
 
 ## Regression and an independent physical check
 
@@ -124,7 +143,14 @@ make -j 3
 python3 tst/cr_streaming_dissipation.py
 ```
 
-Repeat with `--eos=adiabatic` for the conservation and control tests.
+Repeat with `--eos=adiabatic`. Both builds test conservation and compare a
+single short step with the correction enabled and disabled. The test freezes
+a nonuniform density profile at zero velocity and starts on the saturated
+branch with uniform CR energy. Halving the step halves the leading change
+in $f$. In isothermal gas it also halves the change in $Z$. In adiabatic
+gas only indirect coupling changes $Z$, so that difference scales as
+$\Delta t^2$.
+
 The isothermal suite also checks both directions and finite diffusion.
 For the latter take $\rho=c_i=1$, $b=P=5$, $A=10$, $c=300$,
 $\kappa_E=0.05$, $k=64\pi$, and linearize the active side at $u=0$.
